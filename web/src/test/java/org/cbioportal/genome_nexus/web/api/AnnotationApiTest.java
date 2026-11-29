@@ -1,6 +1,8 @@
 package org.cbioportal.genome_nexus.web.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.File;
 import java.io.IOException;
@@ -28,8 +30,12 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -89,6 +95,55 @@ public class AnnotationApiTest {
 
         Mockito.when(mockRestTemplate.getForObject(Mockito.startsWith("http://fake"), Mockito.eq(String.class))).thenAnswer(getAnswer);
         Mockito.when(mockRestTemplate.postForObject(Mockito.startsWith("http://fake"), Mockito.any(), Mockito.eq(String.class))).thenAnswer(postAnswer);
+    }
+
+    @Test
+    public void missingCanonicalGeneReturnsJson404WithoutAcceptHeader() {
+        for (String id : new String[]{"2147483647", "invalid_id"}) {
+            try {
+                // No request callback: do not add an Accept header.
+                restTemplate.execute(BASE_URL + "/ensembl/canonical-gene/entrez/" + id,
+                    HttpMethod.GET, null, response -> null);
+                fail("A missing gene must not become a successful homepage response");
+            } catch (HttpClientErrorException ex) {
+                assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+                assertTrue(MediaType.APPLICATION_JSON.isCompatibleWith(ex.getResponseHeaders().getContentType()));
+                assertTrue(ex.getResponseBodyAsString().contains("Entrez Gene Id not found"));
+            }
+        }
+    }
+
+    @Test
+    public void annotationFormStillLoadsAlongsideThePostApi() {
+        org.springframework.http.ResponseEntity<String> response = restTemplate.getForEntity(BASE_URL + "/annotation", String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(MediaType.TEXT_HTML.isCompatibleWith(response.getHeaders().getContentType()));
+    }
+
+    @Test
+    public void malformedPfamPayloadReturnsJson400() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        try {
+            restTemplate.postForEntity(BASE_URL + "/pfam/domain",
+                new HttpEntity<>("[{\"pfamAccession\":\"PF10165\"}]", headers), String.class);
+            fail("An invalid payload must not become a successful homepage response");
+        } catch (HttpClientErrorException ex) {
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertTrue(MediaType.APPLICATION_JSON.isCompatibleWith(ex.getResponseHeaders().getContentType()));
+        }
+    }
+
+    @Test
+    public void unknownApiRouteReturnsJson404WithoutAcceptHeader() {
+        try {
+            restTemplate.execute(BASE_URL + "/ensembl/does-not-exist",
+                HttpMethod.GET, null, response -> null);
+            fail("An unknown API route must not become a successful homepage response");
+        } catch (HttpClientErrorException ex) {
+            assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+            assertTrue(MediaType.APPLICATION_JSON.isCompatibleWith(ex.getResponseHeaders().getContentType()));
+        }
     }
 
     @Test

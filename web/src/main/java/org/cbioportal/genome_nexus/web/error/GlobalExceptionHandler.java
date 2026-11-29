@@ -9,6 +9,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 @ControllerAdvice("org.cbioportal.genome_nexus.web")
 public class GlobalExceptionHandler
 {
+    @ExceptionHandler({NoEnsemblGeneIdForEntrezGeneIdException.class, NoEnsemblGeneIdForHugoSymbolException.class})
+    public ResponseEntity<ErrorResponse> handleEnsemblGeneNotFound(Exception ex)
+    {
+        return new ResponseEntity<>(new ErrorResponse(ex.getLocalizedMessage()), HttpStatus.NOT_FOUND);
+    }
+
     @ExceptionHandler(PdbHeaderNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleStudyNotFound(PdbHeaderNotFoundException ex)
     {
