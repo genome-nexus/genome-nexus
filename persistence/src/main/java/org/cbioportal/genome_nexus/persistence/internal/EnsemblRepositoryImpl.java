@@ -76,7 +76,13 @@ public class EnsemblRepositoryImpl implements EnsemblRepositoryCustom
         Query query;
 
         // search by entrez gene id
-        Criteria criteria = Criteria.where("entrez_gene_id").is(Integer.valueOf(entrezGeneId));
+        Integer id;
+        try {
+            id = Integer.valueOf(entrezGeneId);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        Criteria criteria = Criteria.where("entrez_gene_id").is(id);
         query = new Query();
         query.addCriteria(criteria);
         ensemblCanonical = mongoTemplate.findOne(query,
