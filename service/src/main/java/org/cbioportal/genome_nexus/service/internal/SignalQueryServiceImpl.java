@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Iterator;
+import java.util.stream.Stream;
 
 @Service
 public class SignalQueryServiceImpl implements SignalQueryService
@@ -21,6 +23,7 @@ public class SignalQueryServiceImpl implements SignalQueryService
 
     public static final Integer DEFAULT_RETURN_SIZE = 10;
     public static final Integer QUERY_MIN_LENGTH = 2;
+    private static final int INDEX_BATCH_SIZE = 1000;
 
     private final SignalMutationRepository signalMutationRepository;
     private final VariantAnnotationRepository variantAnnotationRepository;
@@ -76,8 +79,28 @@ public class SignalQueryServiceImpl implements SignalQueryService
 
     private List<SignalQuery> buildIndex()
     {
-        List<SignalMutation> mutations = this.signalMutationRepository.findAll();
+        List<SignalQuery> queries = new ArrayList<>();
+        // Keep only the compact search index in memory. Population statistics and
+        // full cached VEP annotations must not accumulate for the entire dataset.
+        try (Stream<SignalMutation> mutations = this.signalMutationRepository.streamAllForIndex()) {
+            Iterator<SignalMutation> iterator = mutations.iterator();
+            List<SignalMutation> batch = new ArrayList<>(INDEX_BATCH_SIZE);
+            while (iterator.hasNext()) {
+                batch.add(iterator.next());
+                if (batch.size() == INDEX_BATCH_SIZE) {
+                    queries.addAll(this.buildIndexBatch(batch));
+                    batch = new ArrayList<>(INDEX_BATCH_SIZE);
+                }
+            }
+            if (!batch.isEmpty()) {
+                queries.addAll(this.buildIndexBatch(batch));
+            }
+        }
+        return queries;
+    }
 
+    private List<SignalQuery> buildIndexBatch(List<SignalMutation> mutations)
+    {
         // this only works if the variant has already been annotated and
         // there is a corresponding entity in the DB.
         List<VariantAnnotation> annotations = this.variantAnnotationRepository.findByVariantIn(
