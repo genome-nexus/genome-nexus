@@ -15,8 +15,12 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 @RunWith(SpringJUnit4ClassRunner.class)
 @SpringBootTest(
@@ -68,6 +72,24 @@ public class SignalIntegrationTest
     private SignalMutation[] fetchSignalMutationsByVariantGET(String hgvsg)
     {
         return this.restTemplate.getForObject(BASE_URL + "/hgvs/" + hgvsg, SignalMutation[].class);
+    }
+
+    @Test
+    public void indexCursorOnlyLoadsSearchFields()
+    {
+        try (Stream<SignalMutation> cursor = this.signalMutationRepository.streamAllForIndex()) {
+            List<SignalMutation> rows = cursor.collect(Collectors.toList());
+            assertEquals(SIGNAL_MUTATIONS.size(), rows.size());
+            for (SignalMutation row : rows) {
+                assertNotNull(row.getHugoGeneSymbol());
+                assertNotNull(row.getChromosome());
+                assertNotNull(row.getStartPosition());
+                assertNotNull(row.getVariantAllele());
+                assertNull(row.getStatsByTumorType());
+                assertNull(row.getCountsByTumorType());
+                assertNull(row.getGeneralPopulationStats());
+            }
+        }
     }
 
     @Test
