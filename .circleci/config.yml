@@ -25,9 +25,21 @@ jobs:
       - run:
           name: Build
           command: mvn -DskipTests clean install
+      - restore_cache:
+          key: v1-embedmongo-{{ arch }}-{{ checksum "web/pom.xml" }}-{{ checksum "web/src/main/resources/application.properties.EXAMPLE" }}
+      # A single test class primes the shared archive before the three web
+      # test forks can race to download and move it on a cache miss.
+      - run:
+          name: Prepare embedded MongoDB
+          command: mvn -pl web -Dtest=PtmIntegrationTest test
       - run:
           name: Test
           command: mvn test
+      # Save only after tests succeed so a failed download cannot seed the cache.
+      - save_cache:
+          key: v1-embedmongo-{{ arch }}-{{ checksum "web/pom.xml" }}-{{ checksum "web/src/main/resources/application.properties.EXAMPLE" }}
+          paths:
+            - ~/.embedmongo
       - run: 
           name: Compress Artifacts
           command: tar -cvzf api-test-diffs.tar -C ./web/src/test api-test-diffs

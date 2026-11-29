@@ -1,6 +1,7 @@
 package org.cbioportal.genome_nexus.component.annotation;
 
 import org.cbioportal.genome_nexus.model.VariantAnnotation;
+import org.cbioportal.genome_nexus.model.TranscriptConsequence;
 import org.cbioportal.genome_nexus.service.mock.CanonicalTranscriptResolverMocker;
 import org.cbioportal.genome_nexus.service.mock.VariantAnnotationMockData;
 import org.cbioportal.genome_nexus.service.mock.VariantTypeResolverMocker;
@@ -12,9 +13,11 @@ import org.mockito.Spy;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.Silent.class)
 public class VariantClassificationResolverTest
@@ -170,13 +173,32 @@ public class VariantClassificationResolverTest
                 variantMockData.get("19:g.46141892_46141893delinsAA").getTranscriptConsequences().get(1)
             )
         );
+    }
+
+    @Test
+    public void resolveSynonymousBeforeSpliceRegion() throws IOException
+    {
+        VariantAnnotation variantAnnotation = this.variantAnnotationMockData.generateData().get("7:g.55220240G>T");
+        when(this.variantTypeResolver.resolve(variantAnnotation)).thenReturn("SNP");
+
+        assertEquals(
+            "Silent",
+            this.variantClassificationResolver.resolve(
+                variantAnnotation,
+                variantAnnotation.getTranscriptConsequences().get(0)
+            )
+        );
+    }
+
+    @Test
+    public void resolveSpliceRegionWithoutVariantAnnotation()
+    {
+        TranscriptConsequence transcriptConsequence = new TranscriptConsequence();
+        transcriptConsequence.setConsequenceTerms(Collections.singletonList("splice_region_variant"));
 
         assertEquals(
             "Splice_Region",
-            this.variantClassificationResolver.resolve(
-                null,
-                variantMockData.get("7:g.55220240G>T").getTranscriptConsequences().get(0)
-            )
+            this.variantClassificationResolver.resolve(null, transcriptConsequence)
         );
     }
 
