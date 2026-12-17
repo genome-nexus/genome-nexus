@@ -188,6 +188,18 @@ public class VariantClassificationResolverTest
                 variantAnnotation.getTranscriptConsequences().get(0)
             )
         );
+
+        // Same consequence without a variant annotation: synonymous_variant still wins
+        // on priority, but it cannot be classified without a variant type, so the
+        // resolver falls back. This is the path ProteinChangeResolver.resolveHgvsp()
+        // takes, so the reordering in #888 changed its result from Splice_Region.
+        assertEquals(
+            "Targeted_Region",
+            this.variantClassificationResolver.resolve(
+                null,
+                variantAnnotation.getTranscriptConsequences().get(0)
+            )
+        );
     }
 
     @Test

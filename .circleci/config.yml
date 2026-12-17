@@ -35,14 +35,17 @@ jobs:
       - run:
           name: Prepare embedded MongoDB
           command: mvn -pl web -Dtest=PtmIntegrationTest test
-      - run:
-          name: Test
-          command: mvn test
-      # Save only after tests succeed so a failed download cannot seed the cache.
+      # Saved before the full suite rather than after it. A failed or partial
+      # download fails the step above and aborts the job, so the cache still
+      # cannot be seeded with a bad archive -- but a red test suite no longer
+      # discards the primed one, which is when re-runs are most frequent.
       - save_cache:
           key: v1-embedmongo-{{ arch }}-{{ checksum "web/pom.xml" }}-{{ checksum "web/src/main/resources/application.properties.EXAMPLE" }}
           paths:
             - ~/.embedmongo
+      - run:
+          name: Test
+          command: mvn test
       - run: 
           name: Compress Artifacts
           command: tar -cvzf api-test-diffs.tar -C ./web/src/test api-test-diffs
