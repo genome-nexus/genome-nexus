@@ -42,12 +42,14 @@ import org.springframework.boot.web.servlet.error.ErrorController;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.view.json.MappingJackson2JsonView;
 
 import springfox.documentation.builders.ApiInfoBuilder;
 import springfox.documentation.builders.RequestHandlerSelectors;
@@ -58,6 +60,10 @@ import springfox.documentation.swagger2.annotations.EnableSwagger2;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
+import javax.servlet.RequestDispatcher;
+import javax.servlet.http.HttpServletRequest;
 
 /**
  * @author Benjamin Gross
@@ -136,9 +142,41 @@ public class GenomeNexusAnnotation extends SpringBootServletInitializer implemen
     private static final String PATH = "/error";
 
     @RequestMapping(value = PATH)
-    @ResponseStatus(HttpStatus.OK)
-    public String error() {
-        return "forward:/";
+    public ModelAndView error(HttpServletRequest request) {
+        Integer statusCode = (Integer) request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
+        HttpStatus status = statusCode == null ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.resolve(statusCode);
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        String path = (String) request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
+        String frontendPath = path;
+        String contextPath = request.getContextPath();
+        if (path != null && !contextPath.isEmpty() && path.startsWith(contextPath + "/")) {
+            frontendPath = path.substring(contextPath.length());
+        }
+
+        // Only actual frontend routes may use the single-page application's fallback.
+        boolean pageRequest = HttpMethod.GET.matches(request.getMethod()) || HttpMethod.HEAD.matches(request.getMethod());
+        // The annotation form's GET route shares its path with the POST API.
+        boolean frontendStatus = status == HttpStatus.NOT_FOUND
+            || (status == HttpStatus.METHOD_NOT_ALLOWED && "/annotation".equals(frontendPath));
+        if (frontendStatus && pageRequest && isFrontendRoute(frontendPath)) {
+            return new ModelAndView("forward:/", HttpStatus.OK);
+        }
+
+        Map<String, Object> error = new HashMap<>();
+        error.put("status", status.value());
+        error.put("error", status.getReasonPhrase());
+        error.put("path", path);
+        ModelAndView result = new ModelAndView(new MappingJackson2JsonView(), error);
+        result.setStatus(status);
+        return result;
+    }
+
+    private boolean isFrontendRoute(String path) {
+        return "/".equals(path) || "/annotation".equals(path) || "/patient".equals(path)
+            || "/news".equals(path) || "/api".equals(path) || "/variant".equals(path)
+            || (path != null && path.startsWith("/variant/"));
     }
 
     @Override
